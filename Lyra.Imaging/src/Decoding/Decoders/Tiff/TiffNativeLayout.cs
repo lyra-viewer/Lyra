@@ -15,7 +15,7 @@ namespace Lyra.Imaging.Decoding.Decoders.Tiff;
 internal static class TiffNativeLayout
 {
     /// <summary>The most one image may cost while it is read at its own sample layout.</summary>
-    internal static long BudgetBytes => ImageLoader.CacheBudgetBytes / 2;
+    internal static long BudgetBytes => CacheBudget.Bytes / 2;
 
     /// <summary>
     /// What reading this directory at its own layout costs at peak: the file's own packing plus

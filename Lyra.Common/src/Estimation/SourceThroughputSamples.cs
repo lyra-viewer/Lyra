@@ -38,6 +38,8 @@ public sealed class SourceThroughputSamples
     /// How many fast reads in a row are turned away before one is believed after all.
     /// </summary>
     private const int RejectionsBeforeBelieving = 8;
+    
+    private const long MinBytesToMeasureRate = 1024 * 1024;
 
     /// <summary>How many recently-read files to remember, to avoid sampling a re-read.</summary>
     private const int RecentFilesRemembered = 4096;
@@ -110,11 +112,7 @@ public sealed class SourceThroughputSamples
                 samples.RemoveAt(0);
         }
     }
-
-    /// <summary>
-    /// How this path's storage behaves, or null while too little has been read from it to say.
-    /// Ask the result what a particular file size will cost.
-    /// </summary>
+    
     public TransferEstimate? Estimate(string path)
     {
         if (string.IsNullOrEmpty(path) || !_bySource.TryGetValue(_sourceOf(path), out var samples))
@@ -166,7 +164,7 @@ public sealed class SourceThroughputSamples
         for (var j = i + 1; j < samples.Length; j++)
         {
             var byteGap = samples[j].Bytes - samples[i].Bytes;
-            if (byteGap != 0)
+            if (Math.Abs(byteGap) >= MinBytesToMeasureRate)
                 slopes.Add((samples[j].Ms - samples[i].Ms) / byteGap);
         }
 
@@ -180,7 +178,7 @@ public sealed class SourceThroughputSamples
 
     private static TransferEstimate? RateOnly(Sample[] samples)
     {
-        var rate = Median(samples.Select(s => s.Bytes / s.Ms));
+        var rate = Median(samples.Where(s => s.Bytes >= MinBytesToMeasureRate).Select(s => s.Bytes / s.Ms));
         return rate > 0 ? new TransferEstimate(0, Plausible(rate)) : null;
     }
 

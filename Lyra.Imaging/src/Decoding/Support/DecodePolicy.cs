@@ -4,7 +4,7 @@ namespace Lyra.Imaging.Decoding.Support;
 /// What this project considers a large image, and what it will spend on one.
 ///
 /// The one budget that is <em>not</em> here is the decoded-image cache, which is sized from the
-/// machine rather than fixed - see <see cref="Loading.ImageLoader.CacheBudgetBytes"/>.
+/// machine rather than fixed - see <see cref="Loading.CacheBudget.Bytes"/>.
 /// </summary>
 internal static class DecodePolicy
 {
@@ -49,7 +49,7 @@ internal static class DecodePolicy
     public const long ResidentPageBudgetBytes = 256L * 1024 * 1024;
 
     /// <summary>What a 3D model may hold resident as decoded textures.</summary>
-    public static long ResidentTextureBudgetBytes => ResidentTextureBudget(Loading.ImageLoader.CacheBudgetBytes);
+    public static long ResidentTextureBudgetBytes => ResidentTextureBudget(Loading.CacheBudget.Bytes);
 
     internal static long ResidentTextureBudget(long cacheBudgetBytes) => Math.Clamp(cacheBudgetBytes / 4, ResidentPageBudgetBytes, 2L * 1024 * 1024 * 1024);
 
