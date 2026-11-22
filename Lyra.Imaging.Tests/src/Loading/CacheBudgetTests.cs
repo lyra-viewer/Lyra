@@ -21,13 +21,13 @@ public class CacheBudgetTests
     [InlineData(12 * Gib)]
     public void SmallMachinesKeepTheOldBudget(long available)
     {
-        Assert.Equal(OldFixedBudget, ImageLoader.ComputeCacheBudget(available));
+        Assert.Equal(OldFixedBudget, CacheBudget.Compute(available));
     }
 
     [Fact]
     public void AMidSizedMachineGetsAnEighthOfIt()
     {
-        Assert.Equal(4 * Gib, ImageLoader.ComputeCacheBudget(32 * Gib));
+        Assert.Equal(4 * Gib, CacheBudget.Compute(32 * Gib));
     }
 
     [Theory]
@@ -35,7 +35,7 @@ public class CacheBudgetTests
     [InlineData(512 * Gib)]
     public void LargeMachinesAreCapped(long available)
     {
-        Assert.Equal(8 * Gib, ImageLoader.ComputeCacheBudget(available));
+        Assert.Equal(8 * Gib, CacheBudget.Compute(available));
     }
     
     [Theory]
@@ -43,7 +43,7 @@ public class CacheBudgetTests
     [InlineData(-1)]
     public void AnUnknownMachineGetsTheFloor(long available)
     {
-        Assert.Equal(OldFixedBudget, ImageLoader.ComputeCacheBudget(available));
+        Assert.Equal(OldFixedBudget, CacheBudget.Compute(available));
     }
     
     [Fact]
@@ -52,7 +52,7 @@ public class CacheBudgetTests
         const long twentyFourK = 1215L * 1024 * 1024;
         const long sixteenK = 575L * 1024 * 1024;
 
-        Assert.True(ImageLoader.ComputeCacheBudget(16 * Gib) >= twentyFourK + sixteenK, "a 16 GB machine should hold the two largest measured images at once.");
+        Assert.True(CacheBudget.Compute(16 * Gib) >= twentyFourK + sixteenK, "a 16 GB machine should hold the two largest measured images at once.");
     }
 
     [Theory]
@@ -62,7 +62,7 @@ public class CacheBudgetTests
     [InlineData(long.MaxValue)]
     public void TheBudgetIsAlwaysWithinItsBounds(long available)
     {
-        var budget = ImageLoader.ComputeCacheBudget(available);
+        var budget = CacheBudget.Compute(available);
 
         Assert.InRange(budget, OldFixedBudget, 8 * Gib);
     }
