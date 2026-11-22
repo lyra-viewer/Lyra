@@ -18,8 +18,8 @@ FileLoader/
 ├── Store/         The in-memory "database": ordered records + a cursor + a duplicates view.
 │   ├── FileRecord.cs            readonly record struct (Path, Name, Directory, Size,
 │   │                            PHash, ContentHash, GroupId); all-but-identity are lazy
-│   └── FileRecordDatabase.cs    static store: Load/Sort, cursor (Move*), lazy Set*,
-│                                GetRange, group ids, duplicates-view stash/restore
+│   └── FileRecordDatabase.cs    main-thread store: Load (bumps Generation), cursor (Move*),
+│                                ApplyScan, GetRange, duplicates-view stash/restore
 │
 ├── Navigation/    Directory-aware view over the Store, for input + UI.
 │   ├── DirectoryNavigator.cs    Cursor delegation, dir-edge nav, per-dir counter, tree,
@@ -28,7 +28,7 @@ FileLoader/
 │   └── DirectorySnapshot.cs     Immutable per-frame snapshot for the UI
 │
 └── Duplicates/    On-demand duplicate detection over the Store.
-    ├── DuplicateScanService.cs           Orchestrates a scan off-thread, merges results, assigns GroupIds
+    ├── DuplicateScanService.cs           Scans a copy of the records off-thread, merges results, assigns GroupIds
     ├── UnionFind.cs                      Disjoint-set used to merge exact ∪ perceptual into clusters
     ├── Exact/                            size -> content-hash duplicates
     │   ├── DuplicateFinder.cs            the funnel: size collide -> xxHash128 -> groups
@@ -58,8 +58,8 @@ Enumeration ─┐
 ```
 
 The **Store** is the hub and knows nothing about disk, directories, or decoding.
-**Enumeration** fills it, **Navigation** presents it, **Duplicates** scans it (decoding via
-Imaging) and writes GroupIds back into it.
+**Enumeration** fills it, **Navigation** presents it, **Duplicates** scans a copy of it (decoding
+via Imaging) and hands back a result that the main thread applies with `ApplyScan`.
 
 ## End-to-end flow: drag & drop -> displayed image
 
@@ -89,7 +89,7 @@ flowchart TD
     f --> g
     h --> ready(["collection ready"])
     ready --> input["Sdl.Input -> Move*"] --> STORE
-    ready --> li["Sdl.Core.LoadImage -> GetCurrent/GetRange"] --> imgstore["ImageStore (Lyra.Imaging) decode"]
+    ready --> li["ViewerSession.OpenCurrent -> GetCurrent/GetRange"] --> imgstore["ImageStore (Lyra.Imaging) decode"]
     ready --> ui["renderer -> GetSnapshot/GetNavigation -> UIState"]
 ```
 
@@ -97,8 +97,8 @@ flowchart TD
 
 Triggered from the **Duplicates Finder** sidebar section (revealed by the MENU ->
 "DUPLICATES FINDER" button). The scan runs off the SDL thread via `DuplicateScanService`
-and reports progress to the status overlay; on completion the result is applied on the
-main thread.
+on a copy of the records, and reports progress to the status overlay. Its result is applied on
+the main thread by `ViewerSession.ApplyScan`, and dropped if a new collection was loaded since.
 
 ```mermaid
 flowchart TD
@@ -106,17 +106,18 @@ flowchart TD
 
     subgraph svc["DuplicateScanService.Run  (background thread)"]
         direction TB
-        r0["ClearGroups"] --> r1["DuplicateFinder.Scan\nexact: size -> xxHash128 funnel -> groups"]
+        r0["copy of the records + Generation\nclear GroupIds on the copy"] --> r1["DuplicateFinder.Scan\nexact: size -> xxHash128 funnel -> groups"]
         r1 --> r2["PerceptualDuplicateFinder.Scan\nA: dHash eligible images (IThumbnailDecoder)\nB: union-find by Hamming ≤ threshold -> clusters"]
-        r2 --> r3["AssignGroups: UnionFind over exact ∪ perceptual\n-> connected components -> SetGroupId(1,2,…)"]
-        r3 --> r4["Completed(groupCount)"]
+        r2 --> r3["AssignGroups: UnionFind over exact ∪ perceptual\n-> connected components -> GroupId 1,2,… on the copy"]
+        r3 --> r4["Completed(DuplicateScanResult)"]
     end
 
-    r4 -->|DispatchToMain| decide{"groupCount > 0 ?"}
-    decide -->|yes| enter["DirectoryNavigator.EnterDuplicatesMode\n(stash full set, load grouped subset by GroupId)\n+ LoadImage; button -> 'New Search', Go Back enabled"]
+    r4 -->|DispatchToMain| apply["ViewerSession.ApplyScan\nskip if Generation changed\n-> FileRecordDatabase.ApplyScan"]
+    apply --> decide{"GroupCount > 0 ?"}
+    decide -->|yes| enter["DirectoryNavigator.ApplyDuplicatesSubset\n(stash full set, load grouped subset by GroupId)\n+ LoadImage; button -> 'New Search', Go Back enabled"]
     decide -->|no| none["section shows 'No duplicates found'\n(navigator stays put)"]
 
-    enter --> back["Go Back / New Search -> ExitDuplicatesMode\n(restore full collection); New Search clears groups + rescans"]
+    enter --> back["Go Back / New Search -> RestoreFullCollection\n(restore full collection); New Search clears groups + rescans"]
 ```
 
 Exact and perceptual results are **merged into one grouping**: a file that is a byte-identical
@@ -134,7 +135,7 @@ ExitDuplicatesView()   -> restore the stash
 ```
 
 All existing cursor/range/counter logic then works unchanged on a list that already contains
-only what should be shown. `DirectoryNavigator.EnterDuplicatesMode/ExitDuplicatesMode` wrap
+only what should be shown. `DirectoryNavigator.ApplyDuplicatesSubset/RestoreFullCollection` wrap
 this and bump the version so the directory tree/snapshot refresh.
 
 ## Key invariants

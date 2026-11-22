@@ -25,7 +25,7 @@ internal static class HdrImageBuilder
     /// </summary>
     private const int SceneTileBudgetShare = 4;
 
-    private static long TiledSceneBudget => ImageLoader.CacheBudgetBytes / SceneTileBudgetShare;
+    private static long TiledSceneBudget => CacheBudget.Bytes / SceneTileBudgetShare;
 
     /// <summary>
     /// Builds HDR content from interleaved RGBA float pixels. <paramref name="facts"/> says whether

@@ -39,6 +39,8 @@ x86/
 build/
 build-brew/
 build-macos/
+build-macos-x64/
+build-macos-arm64/
 build-linux/
 build-windows/
 bld/

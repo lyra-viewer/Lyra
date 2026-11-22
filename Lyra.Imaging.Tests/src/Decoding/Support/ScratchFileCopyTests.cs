@@ -64,7 +64,12 @@ public class ScratchFileCopyTests : IDisposable
         // Checked between chunks, not only before and after the whole transfer.
         Assert.Equal(1, chunksSeen);
 
-        var leftover = Directory.EnumerateFiles(LyraIO.GetScratchDir(), "*.tmp").Where(file => !before.Contains(file));
+        var token = ScratchSession.CurrentToken;
+        Assert.NotNull(token);
+
+        var ours = token + "-";
+        var leftover = Directory.EnumerateFiles(LyraIO.GetScratchDir(), "*.tmp")
+            .Where(file => !before.Contains(file) && Path.GetFileName(file).StartsWith(ours, StringComparison.Ordinal));
         Assert.Empty(leftover);
     }
 

@@ -7,9 +7,10 @@ using Lyra.FileLoader.Store;
 namespace Lyra.FileLoader.Duplicates;
 
 /// <summary>
-/// Runs the duplicate-scan phases (exact: size -> content hash; perceptual: pHash) over the
-/// currently indexed collection, off the calling thread, and assigns a shared GroupId to every
-/// file that ends up in the same cluster (exact and/or perceptual edges merged).
+/// Runs the duplicate-scan phases (exact: size -> content hash; perceptual: pHash) over a copy of
+/// the collection, off the calling thread, and gives every file in the same cluster (exact and/or
+/// perceptual edges merged) a shared GroupId. The store itself is never touched from the scan
+/// thread: the result is handed back for the main thread to apply.
 /// </summary>
 public sealed class DuplicateScanService(IThumbnailSource thumbnails)
 {
@@ -32,13 +33,16 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
         set => _hashTolerance = Math.Clamp(value, 1, 9);
     }
 
-    public event Action<int>? Completed;
+    /// <summary>Raised on the scan thread, with the groups found; also after a failed scan, with none.</summary>
+    public event Action<DuplicateScanResult>? Completed;
 
-    public event Action? Aborted;
+    /// <summary>Raised on the scan thread when cancelled, with the sizes and hashes learned so far.</summary>
+    public event Action<DuplicateScanResult>? Aborted;
 
     public bool IsScanning => _task is { IsCompleted: false };
 
-    public void Start()
+    /// <summary>Scans a copy of <paramref name="records"/>, taken from the collection of <paramref name="generation"/>.</summary>
+    public void Start(IReadOnlyList<FileRecord> records, int generation)
     {
         if (IsScanning)
             return;
@@ -46,8 +50,9 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
 
+        var snapshot = records.ToArray();
         var ct = _cts.Token;
-        _task = Task.Run(() => RunScan(ct), ct);
+        _task = Task.Run(() => RunScan(snapshot, generation, ct), ct);
     }
 
     /// <summary>
@@ -67,10 +72,7 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
         return true;
     }
 
-    /// <summary>
-    /// Cancels any running scan and waits briefly for it to unwind, so application shutdown does
-    /// not race the scan still writing into the file record store.
-    /// </summary>
+    /// <summary>Cancels any running scan and waits briefly for it to unwind before shutdown.</summary>
     public void Shutdown()
     {
         Cancel();
@@ -97,21 +99,22 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
         }
     }
 
-    private void RunScan(CancellationToken ct)
+    private void RunScan(FileRecord[] records, int generation, CancellationToken ct)
     {
         _tracker.Start();
         var groupCount = 0;
         var cancelled = false;
         try
         {
-            FileRecordDatabase.ClearGroups();
+            for (var i = 0; i < records.Length; i++)
+                records[i] = records[i] with { GroupId = null };
 
-            var exact = DuplicateFinder.Scan(progress: _tracker, ct);
+            var exact = DuplicateFinder.Scan(records, progress: _tracker, ct);
             var perceptual = ExactOnly
                 ? (IReadOnlyList<PerceptualGroup>)[]
-                : new PerceptualDuplicateFinder(thumbnails).Scan(maxDistance: _hashTolerance, progress: _tracker, ct);
+                : new PerceptualDuplicateFinder(thumbnails).Scan(records, maxDistance: _hashTolerance, progress: _tracker, ct);
 
-            groupCount = AssignGroups(exact, perceptual);
+            groupCount = AssignGroups(records, exact, perceptual);
             Logger.Info($"[Duplicates] {groupCount} group(s) from {exact.Count} exact + {perceptual.Count} perceptual cluster(s).");
         }
         catch (OperationCanceledException)
@@ -125,15 +128,16 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
         }
         finally
         {
+            var result = new DuplicateScanResult(records, generation, groupCount);
             if (cancelled)
             {
                 _tracker.MarkAborted();
-                Aborted?.Invoke();
+                Aborted?.Invoke(result);
             }
             else
             {
                 _tracker.Finish();
-                Completed?.Invoke(groupCount);
+                Completed?.Invoke(result);
             }
         }
     }
@@ -143,7 +147,7 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
     /// duplicate of A and perceptually similar to B lands in one group), then writes an
     /// incrementing GroupId onto every member. Returns the number of groups.
     /// </summary>
-    private static int AssignGroups(IReadOnlyList<DuplicateGroup> exact, IReadOnlyList<PerceptualGroup> perceptual)
+    private static int AssignGroups(FileRecord[] records, IReadOnlyList<DuplicateGroup> exact, IReadOnlyList<PerceptualGroup> perceptual)
     {
         var indexOf = new Dictionary<string, int>(PathComparer.CommonPathComparer);
         var paths = new List<string>();
@@ -173,6 +177,7 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
 
         // Every path here came from a cluster of 2+, so every component is a real group.
         var rootToGroup = new Dictionary<int, int>();
+        var groupOf = new Dictionary<string, int>(PathComparer.CommonPathComparer);
         var nextId = 1;
         for (var i = 0; i < paths.Count; i++)
         {
@@ -180,9 +185,21 @@ public sealed class DuplicateScanService(IThumbnailSource thumbnails)
             if (!rootToGroup.TryGetValue(root, out var gid))
                 rootToGroup[root] = gid = nextId++;
 
-            FileRecordDatabase.SetGroupId(paths[i], gid);
+            groupOf[paths[i]] = gid;
+        }
+
+        for (var i = 0; i < records.Length; i++)
+        {
+            if (groupOf.TryGetValue(records[i].Path, out var gid))
+                records[i] = records[i] with { GroupId = gid };
         }
 
         return rootToGroup.Count;
     }
 }
+
+/// <summary>
+/// What a scan learned, on its own copy of the records: sizes and hashes, and group ids when it finished.
+/// <see cref="Generation"/> says which collection it was taken from.
+/// </summary>
+public sealed record DuplicateScanResult(IReadOnlyList<FileRecord> Records, int Generation, int GroupCount);

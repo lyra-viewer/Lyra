@@ -1,4 +1,5 @@
 using Lyra.Common.Estimation;
+using Lyra.Imaging.Loading;
 using Xunit;
 
 namespace Lyra.Imaging.Tests.Loading;
@@ -257,6 +258,69 @@ public class SourceThroughputTests
 
         // And a mount nothing has been read from claims nothing at all.
         Assert.Null(samples.Estimate("usb/other.bin"));
+    }
+
+    [Fact]
+    public void SmallJitteryReadsFromAFastDisk_DoNotMakeLargeFilesLookSlow()
+    {
+        var samples = new SourceThroughputSamples(_ => "ssd");
+        var random = new Random(5);
+
+        // Icons and thumbnails: per-file overhead and scheduling jitter, no measurable rate.
+        for (var i = 0; i < 24; i++)
+            samples.Record($"icon{i}.png", random.Next(200, 64 * 1024), 0.3 + random.NextDouble() * 4);
+
+        var estimate = samples.Estimate("photo.tif");
+
+        Assert.True(estimate is null || estimate.Value.MsFor(200 * Mb) < 2000, $"200 MB judged {estimate?.MsFor(200 * Mb):F0} ms from {estimate}");
+        Assert.True(PreloadCost.IsAffordable(200 * Mb, estimate, out _));
+    }
+
+    [Fact]
+    public void SmallReadsWhoseTimeHappensToGrowWithSize_AreNotTakenForARate()
+    {
+        var samples = new SourceThroughputSamples(_ => "ssd");
+
+        for (var i = 0; i < 12; i++)
+            samples.Record($"small{i}.png", 1024 + i * 5000, 1 + i * 0.7);
+
+        Assert.Null(samples.Estimate("next.png"));
+    }
+
+    [Fact]
+    public void AFewLargeReadsAmongSmallOnes_SetTheRate()
+    {
+        var samples = new SourceThroughputSamples(_ => "ssd");
+        var random = new Random(9);
+
+        for (var i = 0; i < 18; i++)
+            samples.Record($"icon{i}.png", random.Next(200, 64 * 1024), 0.3 + random.NextDouble() * 4);
+
+        // ~1 GB/s plus a little overhead.
+        foreach (var (i, size) in new[] { 4 * Mb, 12 * Mb, 30 * Mb }.Index())
+            samples.Record($"photo{i}.jpg", size, 0.5 + size / (1024.0 * 1024));
+
+        var estimate = Assert.IsType<TransferEstimate>(samples.Estimate("next.tif"));
+
+        Assert.InRange(estimate.MsFor(150 * Mb), 50, 400);
+    }
+
+    [Fact]
+    public void ASlowShare_StaysSlowForLargeFiles_ThoughMostReadsWereSmall()
+    {
+        var samples = new SourceThroughputSamples(_ => "nas");
+        const double bytesPerMs = 11.0 * Mb / 1000;
+
+        for (var i = 0; i < 16; i++)
+            samples.Record($"thumb{i}.jpg", 20 * 1024 + i * 1000, 30 + (20 * 1024 + i * 1000) / bytesPerMs);
+
+        foreach (var (i, size) in new[] { 8 * Mb, 20 * Mb, 40 * Mb }.Index())
+            samples.Record($"photo{i}.jpg", size, 30 + size / bytesPerMs);
+
+        var estimate = Assert.IsType<TransferEstimate>(samples.Estimate("next.psb"));
+
+        Assert.Equal(30, estimate.LatencyMs, tolerance: 10);
+        Assert.False(PreloadCost.IsAffordable(2000 * Mb, estimate, out var expectedMs), $"2 GB at 11 MB/s judged {expectedMs:F0} ms");
     }
 
     [Fact]

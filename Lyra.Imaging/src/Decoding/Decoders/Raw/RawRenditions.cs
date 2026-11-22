@@ -31,7 +31,7 @@ internal sealed class RawRenditions : IVariantProvider
     }
 
     /// <summary>What the renditions of one raw may keep decoded at once: half the decoded-image cache.</summary>
-    private static long Budget => ImageLoader.CacheBudgetBytes / 2;
+    private static long Budget => CacheBudget.Bytes / 2;
 
     /// <summary>The renditions, with <paramref name="standIn"/> in the developed image's place until it arrives.</summary>
     public static VariantContainer WithStandIn(DecodeContext context, string path, RawNative.ImageHandle image, RawNative.RawInfo info, ICompositeContent standIn)

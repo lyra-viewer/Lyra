@@ -13,21 +13,21 @@ public class EvictionCentreTests
     [Fact]
     public void TheCurrentImageIsTheOrigin()
     {
-        Assert.Equal(0, ImageLoader.Centre(Window, "a.exr"));
-        Assert.Equal(2, ImageLoader.Centre(Window, "c.exr"));
-        Assert.Equal(4, ImageLoader.Centre(Window, "e.exr"));
+        Assert.Equal(0, Eviction.Centre(Window, "a.exr"));
+        Assert.Equal(2, Eviction.Centre(Window, "c.exr"));
+        Assert.Equal(4, Eviction.Centre(Window, "e.exr"));
     }
 
     [Fact]
     public void NoCurrentImageFallsBackToTheMiddle()
     {
-        Assert.Equal(2, ImageLoader.Centre(Window, null));
+        Assert.Equal(2, Eviction.Centre(Window, null));
     }
     
     [Fact]
     public void AnUnknownCurrentImageFallsBackToTheMiddleRatherThanTheEdge()
     {
-        var centre = ImageLoader.Centre(Window, "not-in-the-window.exr");
+        var centre = Eviction.Centre(Window, "not-in-the-window.exr");
 
         Assert.Equal(2, centre);
         Assert.NotEqual(0, centre);
@@ -36,7 +36,7 @@ public class EvictionCentreTests
     [Fact]
     public void AnEmptyWindowHasNothingToCentreOn()
     {
-        Assert.Equal(0, ImageLoader.Centre([], "a.exr"));
-        Assert.Equal(0, ImageLoader.Centre([], null));
+        Assert.Equal(0, Eviction.Centre([], "a.exr"));
+        Assert.Equal(0, Eviction.Centre([], null));
     }
 }

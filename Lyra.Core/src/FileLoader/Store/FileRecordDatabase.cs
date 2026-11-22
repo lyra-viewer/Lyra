@@ -7,29 +7,30 @@ namespace Lyra.FileLoader.Store;
 /// In-memory store for the current collection of <see cref="FileRecord"/>s plus a
 /// single cursor. It only stores, sorts, and remembers position (prev/next/seek);
 /// </summary>
-public static class FileRecordDatabase
+public sealed class FileRecordDatabase
 {
-    private static List<FileRecord> _records = [];
+    private List<FileRecord> _records = [];
 
-    private static readonly Dictionary<string, int> IndexByPath = new(PathComparer.CommonPathComparer);
+    private readonly Dictionary<string, int> _indexByPath = new(PathComparer.CommonPathComparer);
 
-    private static int _index = -1;
+    private int _index = -1;
 
     // Duplicates view: when active, _records holds only the grouped subset and the full
     // collection is stashed here for restoration on exit.
-    private static List<FileRecord>? _stashedRecords;
-    private static int _stashedIndex;
+    private List<FileRecord>? _stashedRecords;
+    private int _stashedIndex;
 
-    public static bool InDuplicatesView => _stashedRecords is not null;
+    public bool InDuplicatesView => _stashedRecords is not null;
 
-    public static IReadOnlyList<FileRecord> Records => _records;
-    public static int Count => _records.Count;
-    public static int CurrentIndex => _index;
-    public static FileRecord? Current => (uint)_index < (uint)_records.Count ? _records[_index] : null;
+    public IReadOnlyList<FileRecord> Records => _records;
+    public int Count => _records.Count;
+    public int CurrentIndex => _index;
+    public FileRecord? Current => (uint)_index < (uint)_records.Count ? _records[_index] : null;
 
-    public static void Load(IEnumerable<FileRecord> records, IComparer<FileRecord>? comparer = null, string? currentPath = null)
+    public void Load(IEnumerable<FileRecord> records, IComparer<FileRecord>? comparer = null, string? currentPath = null)
     {
         _stashedRecords = null;
+        Generation++;
 
         _records = records as List<FileRecord> ?? [.. records];
 
@@ -38,36 +39,45 @@ public static class FileRecordDatabase
 
         RebuildIndexMap();
 
-        _index = currentPath != null && IndexByPath.TryGetValue(currentPath, out var i) ? i : (_records.Count > 0 ? 0 : -1);
+        _index = currentPath != null && _indexByPath.TryGetValue(currentPath, out var i) ? i : (_records.Count > 0 ? 0 : -1);
     }
 
-    /// <summary>Re-sorts in place, preserving the current record by path.</summary>
-    public static void Sort(IComparer<FileRecord> comparer)
+    /// <summary>Changes whenever <see cref="Load"/> replaces the collection, so work begun on an earlier one can tell.</summary>
+    public int Generation { get; private set; }
+
+    /// <summary>
+    /// Takes in what a duplicate scan learned about the records it was handed: sizes and hashes always,
+    /// and with <paramref name="groups"/> the group ids too, replacing every earlier grouping.
+    /// Records that are no longer here are skipped. Not valid while in the duplicates view.
+    /// </summary>
+    public void ApplyScan(IReadOnlyList<FileRecord> scanned, bool groups)
     {
-        if (_records.Count == 0)
+        if (InDuplicatesView)
+        {
+            Logger.Warning("[FileRecordDatabase] A scan result arrived in the duplicates view; it was not applied.");
             return;
+        }
 
-        var currentPath = Current?.Path;
-        _records.Sort(comparer);
-        RebuildIndexMap();
+        if (groups)
+            ClearGroups();
 
-        _index = currentPath != null && IndexByPath.TryGetValue(currentPath, out var i) ? i : 0;
+        foreach (var learned in scanned)
+        {
+            if (!_indexByPath.TryGetValue(learned.Path, out var i))
+                continue;
+
+            var record = _records[i];
+            _records[i] = record with
+            {
+                Size = learned.HasSize ? learned.Size : record.Size,
+                ContentHash = learned.HasContentHash ? learned.ContentHash : record.ContentHash,
+                PHash = learned.HasPHash ? learned.PHash : record.PHash,
+                GroupId = groups ? learned.GroupId : record.GroupId
+            };
+        }
     }
 
-    /// <summary>Lazily records a perceptual hash after decode. Returns false if the path is gone.</summary>
-    public static bool SetPHash(string path, ulong pHash) => UpdateSlot(path, r => r with { PHash = pHash });
-
-    /// <summary>Lazily records a file size. Returns false if the path is gone.</summary>
-    public static bool SetSize(string path, long size) => UpdateSlot(path, r => r with { Size = size });
-
-    /// <summary>Lazily records an exact-content hash. Returns false if the path is gone.</summary>
-    public static bool SetContentHash(string path, UInt128 hash) => UpdateSlot(path, r => r with { ContentHash = hash });
-
-    /// <summary>Assigns (or clears, with null) a duplicate-group id. Returns false if the path is gone.</summary>
-    public static bool SetGroupId(string path, int? groupId) => UpdateSlot(path, r => r with { GroupId = groupId });
-
-    /// <summary>Clears all group ids in the active collection. Not valid while in the duplicates view.</summary>
-    public static void ClearGroups()
+    private void ClearGroups()
     {
         for (var i = 0; i < _records.Count; i++)
         {
@@ -80,7 +90,7 @@ public static class FileRecordDatabase
     /// Switches to a view of only the grouped records (sorted by group id), stashing the full
     /// collection. Returns false (and stays unchanged) if nothing is grouped. Idempotent.
     /// </summary>
-    public static bool EnterDuplicatesView()
+    public bool EnterDuplicatesView()
     {
         if (InDuplicatesView)
             return true;
@@ -107,7 +117,7 @@ public static class FileRecordDatabase
     /// Restores the full stashed collection at the record shown in the subset; falls back to
     /// the pre-scan position when the subset has no current record.
     /// </summary>
-    public static void ExitDuplicatesView()
+    public void ExitDuplicatesView()
     {
         if (_stashedRecords is null)
             return;
@@ -118,38 +128,38 @@ public static class FileRecordDatabase
         _stashedRecords = null;
         RebuildIndexMap();
 
-        if (currentPath != null && IndexByPath.TryGetValue(currentPath, out var i))
+        if (currentPath != null && _indexByPath.TryGetValue(currentPath, out var i))
             _index = i;
         else
             _index = _records.Count == 0 ? -1 : Math.Clamp(_stashedIndex, 0, _records.Count - 1);
     }
 
-    public static void MoveNext()
+    public void MoveNext()
     {
         if (_index >= 0 && _index < _records.Count - 1)
             _index++;
     }
 
-    public static void MovePrevious()
+    public void MovePrevious()
     {
         if (_index > 0)
             _index--;
     }
 
-    public static void MoveToFirst()
+    public void MoveToFirst()
     {
         if (_records.Count > 0)
             _index = 0;
     }
 
-    public static void MoveToLast()
+    public void MoveToLast()
     {
         if (_records.Count > 0)
             _index = _records.Count - 1;
     }
 
     /// <summary>Sets the cursor to an explicit index, clamped to the valid range.</summary>
-    public static void MoveToIndex(int index)
+    public void MoveToIndex(int index)
     {
         if (_records.Count == 0)
             return;
@@ -158,9 +168,9 @@ public static class FileRecordDatabase
     }
 
     /// <summary>Seeks the cursor to a record by path. Returns false if not found.</summary>
-    public static bool MoveTo(string path)
+    public bool MoveTo(string path)
     {
-        if (!IndexByPath.TryGetValue(path, out var i))
+        if (!_indexByPath.TryGetValue(path, out var i))
             return false;
 
         _index = i;
@@ -172,11 +182,11 @@ public static class FileRecordDatabase
     /// In duplicates view it is removed from the stashed full collection too.
     /// Returns false if the path was not present.
     /// </summary>
-    public static bool Remove(string path)
+    public bool Remove(string path)
     {
         var removedFromStash = RemoveFromStash(path);
 
-        if (!IndexByPath.TryGetValue(path, out var idx))
+        if (!_indexByPath.TryGetValue(path, out var idx))
             return removedFromStash;
 
         _records.RemoveAt(idx);
@@ -192,7 +202,7 @@ public static class FileRecordDatabase
         return true;
     }
 
-    private static bool RemoveFromStash(string path)
+    private bool RemoveFromStash(string path)
     {
         if (_stashedRecords is null)
             return false;
@@ -212,7 +222,7 @@ public static class FileRecordDatabase
     /// Returns up to <paramref name="depth"/> paths on each side of the cursor plus
     /// the current one - the preload/cleanup window. Empty when there is no cursor.
     /// </summary>
-    public static string[] GetRange(int depth)
+    public string[] GetRange(int depth)
     {
         if (depth < 0 || (uint)_index >= (uint)_records.Count)
             return [];
@@ -227,19 +237,10 @@ public static class FileRecordDatabase
         return result;
     }
 
-    private static bool UpdateSlot(string path, Func<FileRecord, FileRecord> update)
+    private void RebuildIndexMap()
     {
-        if (!IndexByPath.TryGetValue(path, out var i))
-            return false;
-
-        _records[i] = update(_records[i]);
-        return true;
-    }
-
-    private static void RebuildIndexMap()
-    {
-        IndexByPath.Clear();
+        _indexByPath.Clear();
         for (var i = 0; i < _records.Count; i++)
-            IndexByPath[_records[i].Path] = i;
+            _indexByPath[_records[i].Path] = i;
     }
 }

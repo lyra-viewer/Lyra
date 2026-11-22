@@ -3,18 +3,16 @@ using Xunit;
 
 namespace Lyra.Imaging.Tests.Loading;
 
-/// <summary>
-/// Which cached image goes first when the budget is exceeded.
-/// </summary>
+/// <summary>Which cached image goes first when the budget is exceeded.</summary>
 public class EvictionOrderTests
 {
     private const long Mb = 1024L * 1024;
 
-    private static ImageLoader.EvictionCandidate Candidate(string name, int distance, long megabytes)
+    private static Eviction.Candidate Candidate(string name, int distance, long megabytes)
         => new(name, distance, megabytes * Mb);
 
-    private static string[] Order(params ImageLoader.EvictionCandidate[] candidates)
-        => ImageLoader.EvictionOrder(candidates).Select(c => c.Path).ToArray();
+    private static string[] Order(params Eviction.Candidate[] candidates)
+        => Eviction.Order(candidates).Select(c => c.Path).ToArray();
     
     [Fact]
     public void TheMeasuredCase_DropsTheExpensiveOnesAndSparesTheIcon()
@@ -62,9 +60,39 @@ public class EvictionOrderTests
     }
 
     [Fact]
+    public void OfTwoAlike_TheOneBehindGoesFirst()
+    {
+        var order = Order(new Eviction.Candidate("ahead.exr", 1, 500 * Mb), new Eviction.Candidate("behind.exr", 1, 500 * Mb, Behind: true));
+
+        Assert.Equal(["behind.exr", "ahead.exr"], order);
+    }
+
+    [Fact]
+    public void KeepOrder_IsTheExactReverse()
+    {
+        var candidates = new[]
+        {
+            Candidate("a", 1, 500), Candidate("b", 2, 100), new Eviction.Candidate("c", 1, 500 * Mb, Behind: true), Candidate("d", 4, 5)
+        };
+
+        Assert.Equal(Eviction.Order(candidates).Reverse().Select(c => c.Path), Eviction.KeepOrder(candidates).Select(c => c.Path));
+    }
+
+    [Theory]
+    [InlineData("a", 1)]
+    [InlineData("b", 1)]
+    [InlineData("d", -1)]
+    [InlineData("x", 1)]
+    [InlineData(null, 1)]
+    public void TravelIsReadFromWhereTheViewerCameFrom(string? previous, int travel)
+    {
+        Assert.Equal(travel, Eviction.Travel(["a", "b", "c", "d", "e"], centre: 2, previous));
+    }
+
+    [Fact]
     public void NothingResidentMeansNothingToEvict()
     {
-        Assert.Empty(ImageLoader.EvictionOrder([]));
+        Assert.Empty(Eviction.Order([]));
     }
 
     [Fact]
@@ -78,7 +106,7 @@ public class EvictionOrderTests
             Candidate("d", 1, 900)
         };
 
-        var order = ImageLoader.EvictionOrder(candidates);
+        var order = Eviction.Order(candidates);
 
         Assert.Equal(candidates.Length, order.Count);
         Assert.Equal(candidates.OrderBy(c => c.Path), order.OrderBy(c => c.Path));

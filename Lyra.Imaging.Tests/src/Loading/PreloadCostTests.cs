@@ -16,31 +16,31 @@ public class PreloadCostTests
     [Fact]
     public void AnOrdinaryPhotoOnASlowShareIsPreloaded()
     {
-        Assert.True(ImageLoader.WorthPreloading(12 * MB, SlowShare, out _));
+        Assert.True(PreloadCost.IsAffordable(12 * MB, SlowShare, out _));
     }
 
     [Fact]
     public void AMultiGigabyteFileOnASlowShareIsNot()
     {
-        Assert.False(ImageLoader.WorthPreloading(4300 * MB, SlowShare, out var expectedMs));
+        Assert.False(PreloadCost.IsAffordable(4300 * MB, SlowShare, out var expectedMs));
         Assert.True(expectedMs > 60_000, $"4.3 GB at 11 MB/s should be minutes, estimated {expectedMs:F0} ms");
     }
 
     [Fact]
     public void TheSameFileOnAFastDiskIs()
     {
-        Assert.True(ImageLoader.WorthPreloading(4300 * MB, FastDisk, out _));
+        Assert.True(PreloadCost.IsAffordable(4300 * MB, FastDisk, out _));
     }
 
     [Fact]
     public void AnUnmeasuredSourceStillPreloadsOrdinaryFiles()
     {
-        Assert.True(ImageLoader.WorthPreloading(50 * MB, null, out _));
+        Assert.True(PreloadCost.IsAffordable(50 * MB, null, out _));
     }
 
     [Fact]
     public void AnUnmeasuredSourceDoesNotGambleOnHugeOnes()
     {
-        Assert.False(ImageLoader.WorthPreloading(753 * MB, null, out _));
+        Assert.False(PreloadCost.IsAffordable(753 * MB, null, out _));
     }
 }

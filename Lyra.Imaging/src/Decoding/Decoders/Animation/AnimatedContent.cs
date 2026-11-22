@@ -61,7 +61,7 @@ internal static class AnimatedContent
                 return;
             }
 
-            Logger.Info(typeof(AnimatedContent), $"[{format}] {Path.GetFileName(path)} holds {source.Count} frames; decoding the first and the rest on demand.");
+            Logger.Debug(typeof(AnimatedContent), $"[{format}] {Path.GetFileName(path)} holds {source.Count} frames; decoding the first and the rest on demand.");
 
             var set = new VariantContainer(
                 describe(),
