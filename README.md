@@ -12,11 +12,14 @@
 - [Key Features](#key-features)
 - [Technical Details](#technical-details)
     - [Technical Documentation](docs/technical.md) - decoding, color, HDR, PSD and texture internals
+    - [Loading Pipeline](docs/loading-pipeline.md) - preloading, promotion, foreground yield, cache budget and eviction
 - [Supported Image Formats](#supported-image-formats)
     - [Common Raster Formats (Essential)](#common-raster-formats-essential)
     - [Modern / Web-Friendly Formats](#modern--web-friendly-formats)
     - [High Dynamic Range Formats](#high-dynamic-range-formats)
+    - [Camera Raw](#camera-raw)
     - [GPU Formats](#gpu-formats)
+    - [3D Model Textures](#3d-model-textures)
     - [Document / Vector Formats](#document--vector-formats)
     - [Minor Formats](#minor-formats)
 - [Keyboard Shortcuts & Controls](#keyboard-shortcuts--controls)
@@ -92,7 +95,8 @@ cannot be parallelised, so performance over a NAS or remote share will always be
 - Metadata - EXIF and GPS, XMP, IPTC and the ICC profile
 - PSD layer hierarchy
 - File structure inspector (PSD / PSB, TIFF, camera raw, DDS / KTX / KTX2)
-- Variant picker for files carrying several renditions - the sizes inside an `.icns` / `.ico`, the pages of a TIFF, the frames of an animated GIF, PNG, WebP, JPEG XL, AVIF or HEIF
+- Variant picker for files carrying several renditions
+- 3D model textures - glTF, GLB and FBX materials as contact sheets
 
 ---
 
@@ -110,6 +114,8 @@ lightweight native interop wrappers for EXR, JPEG 2000, JPEG XL, TIFF and camera
 - [HDR / EDR](docs/technical.md#hdr--edr) - scene-referred light, tone mapping curves, EDR output
 - [PSD / PSB Decoding Model](docs/technical.md#psd--psb-decoding-model) - color modes, PSB, ICC, layer hierarchy
 - [DDS & KTX Texture Decoding Model](docs/technical.md#dds--ktx-texture-decoding-model) - formats, containers, inspector
+- [Camera Raw](docs/technical.md#camera-raw) - previews, develop, exposure, DNG rendering
+- [3D Model Textures](docs/technical.md#3d-model-textures) - texture graph, linked-file search, contact sheets
 
 ---
 
@@ -205,6 +211,7 @@ See [Camera Raw](docs/technical.md#camera-raw) for the details.
 | `Right Mouse Button`  | Context menu                                      |
 | `0`                   | Toggle **Fit to Screen** / **Original Size**      |
 | `L`                   | Lock zoom & pan across images                     |
+| `[` `]`               | Previous / Next variant (page, frame, size, texture) |
 | `S`                   | Toggle sampling mode                              |
 | `F`                   | Toggle fullscreen                                 |
 | `B`                   | Toggle background mode                            |
@@ -281,7 +288,7 @@ Basis Universal transcoder). How those libraries are delivered depends on the pl
 - **Linux (Flatpak)** - self-contained: the libraries come from the Freedesktop runtime or are built into the Flatpak,
   so nothing needs to be installed on the host.
 - **Windows** - bundled with the application. The wrapper DLLs are self-contained and ship inside the distribution, so no
-  separate installation is required. LibRaw ships beside them as its own DLL.
+  separate installation is required. LibRaw and libheif ship beside them as their own DLLs.
 
 ---
 
@@ -342,7 +349,7 @@ Prefer not to add a repository? Download `lyra-viewer_<version>_amd64.deb` from 
 directly (`apt` resolves the system dependencies):
 
 ```sh
-sudo apt install ./lyra-viewer_0.6.0_amd64.deb
+sudo apt install ./lyra-viewer_0.7.0_amd64.deb
 ```
 
 ### Linux (Flatpak)
