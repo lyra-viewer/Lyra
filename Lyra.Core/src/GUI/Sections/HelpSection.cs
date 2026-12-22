@@ -24,11 +24,13 @@ public sealed class HelpSection : IUISection
     {
         _keys = new VStack()
             .Align(HAlign.Right)
-            .Spacing(2);
+            .Spacing(2)
+            .Transient();
 
         _descriptions = new VStack()
             .Align(HAlign.Left)
-            .Spacing(2);
+            .Spacing(2)
+            .Transient();
 
         var isMac = OperatingSystem.IsMacOS();
         
@@ -54,11 +56,13 @@ public sealed class HelpSection : IUISection
 
         _root = new VStack()
             .ExpandH()
+            .Transient()
             .Align(HAlign.Left)
             .Padding(8)
             .Child(new HStack()
                 .Align(VAlign.Top)
                 .Spacing(12)
+                .Transient()
                 .Children(_keys, _descriptions));
     }
 

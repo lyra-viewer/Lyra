@@ -128,6 +128,7 @@ public sealed class InfoSection : IUISection
         _root = new VStack()
             .ExpandH()
             .ShrinkV()
+            .Transient()
             .Align(HAlign.Left)
             .Spacing(2)
             .Padding(8)
@@ -307,6 +308,7 @@ public sealed class InfoSection : IUISection
         new HStack()
             .Spacing(11)
             .ExpandH()
+            .Transient()
             .Align(HAlign.Left);
 
     /// <summary>What the contact sheet on screen holds: a material's textures, or every material.</summary>
