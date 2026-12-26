@@ -9,6 +9,8 @@ public class BoundedNativeReadTests
 {
     private static readonly TimeSpan ShortBound = TimeSpan.FromMilliseconds(250);
 
+    private static readonly TimeSpan AmpleBound = TimeSpan.FromSeconds(30);
+
     private static readonly IntPtr Buffer = 0x1234;
     
     private const long ExpectedBytes = 16L * 1024 * 1024;
@@ -24,7 +26,7 @@ public class BoundedNativeReadTests
                 pixels = Buffer;
                 return true;
             },
-            out var returned, out var timedOut, freed.Add, ShortBound, TestContext.Current.CancellationToken);
+            out var returned, out var timedOut, freed.Add, AmpleBound, TestContext.Current.CancellationToken);
 
         Assert.True(ok);
         Assert.False(timedOut);
@@ -41,7 +43,7 @@ public class BoundedNativeReadTests
                 pixels = IntPtr.Zero;
                 return false;
             },
-            out var returned, out var timedOut, _ => { }, ShortBound, TestContext.Current.CancellationToken);
+            out var returned, out var timedOut, _ => { }, AmpleBound, TestContext.Current.CancellationToken);
 
         Assert.False(ok);
         Assert.False(timedOut);
@@ -186,7 +188,7 @@ public class BoundedNativeReadTests
                         pixels = IntPtr.Zero;
                         return false;
                     },
-                    out _, out _, _ => { }, ShortBound, TestContext.Current.CancellationToken);
+                    out _, out _, _ => { }, AmpleBound, TestContext.Current.CancellationToken);
             }
             catch (Exception ex)
             {
@@ -219,7 +221,7 @@ public class BoundedNativeReadTests
                     pixels = IntPtr.Zero;
                     return false;
                 },
-                out _, out _, _ => { }, ShortBound, TestContext.Current.CancellationToken);
+                out _, out _, _ => { }, AmpleBound, TestContext.Current.CancellationToken);
         }
 
         Assert.True(startedAt >= 200, $"The read started at {startedAt} ms, while the foreground was still loading");

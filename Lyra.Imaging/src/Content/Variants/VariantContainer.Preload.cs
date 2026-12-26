@@ -42,11 +42,17 @@ public sealed partial class VariantContainer
         }
     }
 
-    /// <summary>The file left the screen: the preload in hand is dropped and no more are started.</summary>
+    /// <summary>
+    /// The file left the screen: the preload in hand is dropped and no more are started. One that
+    /// has been asked for since is a request, and runs on.
+    /// </summary>
     internal void PausePreloading()
     {
         lock (_gate)
-            CancelPreload();
+        {
+            if (_pendingIndex < 0 || _pendingIndex != _preloadIndex)
+                CancelPreload();
+        }
     }
 
     /// <summary>The file is on screen again: preloading picks up where it stopped.</summary>

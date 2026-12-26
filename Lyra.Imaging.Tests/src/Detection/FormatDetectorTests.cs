@@ -117,7 +117,7 @@ public sealed class FormatDetectorTests : IDisposable
     [Fact]
     public void AFileWithNoExtensionSaysSo()
     {
-        Assert.Equal(new LoadWarning("No extension", "Read as PNG Image from its contents"), LoadWarning.Misnamed("", "PNG Image"));
+        Assert.Equal(new LoadWarning("No extension", "Read as PNG Image from its contents."), LoadWarning.Misnamed("", "PNG Image"));
         Assert.Equal("Wrong extension", LoadWarning.Misnamed(".jpg_large", "JPEG Image").Message);
     }
 

@@ -355,7 +355,11 @@ public sealed partial class VariantContainer : ICompositeContent
             ActiveIndex = index;
             _lastFailedIndex = -1;
 
-            _pending?.Cancel();
+            // A preload asked for before may still be the last request; it must not be cancelled and then waited for.
+            var adopted = _preloadIndex == index ? _preload : null;
+            if (!ReferenceEquals(_pending, adopted))
+                _pending?.Cancel();
+
             _pendingIndex = index;
             _pendingSince = Stopwatch.GetTimestamp();
 
@@ -367,9 +371,9 @@ public sealed partial class VariantContainer : ICompositeContent
             }
 
             // Already on its way: wait for that rather than start again.
-            if (_preloadIndex == index && _preload is { } preload)
+            if (adopted is not null)
             {
-                _pending = preload;
+                _pending = adopted;
                 PromotePreload();
                 return true;
             }
@@ -415,7 +419,7 @@ public sealed partial class VariantContainer : ICompositeContent
 
         lock (_gate)
         {
-            var requested = _pendingIndex == index;
+            var requested = _pendingIndex == index && _pending is { } request && request.Token == ct;
             var preloaded = _preloadIndex == index && _preload is { } preload && preload.Token == ct;
 
             if (preloaded)
@@ -621,6 +625,7 @@ public sealed partial class VariantContainer : ICompositeContent
             _disposed = true;
             _pending?.Cancel();
             _pending = null;
+            _pendingIndex = -1;
             CancelPreload();
 
             foreach (var content in _contents.OfType<ICompositeContent>())

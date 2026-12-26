@@ -163,6 +163,32 @@ public class VariantPreloadTests
     }
 
     [Fact]
+    public void SteppingAwayAndBack_StillWaitsForTheSamePreload()
+    {
+        var provider = new Provider();
+        provider.Release.Reset();
+        using var set = Container(provider, 3);
+        var failures = 0;
+        set.VariantFailed += _ => Interlocked.Increment(ref failures);
+
+        set.StartPreloading();
+        Assert.True(provider.Started.Wait(Patience, TestContext.Current.CancellationToken));
+
+        Assert.True(set.Select(1));
+        Assert.True(set.Select(0));
+        Assert.True(set.Select(1));
+
+        provider.Release.Set();
+        WaitFor(() => !set.IsWaiting);
+
+        Assert.Equal(1, set.ShownIndex);
+        Assert.Equal(1, set.ActiveIndex);
+        Assert.Empty(provider.Cancelled);
+        Assert.Equal(1, provider.Decoded.Count(index => index == 1));
+        Assert.Equal(0, Volatile.Read(ref failures));
+    }
+
+    [Fact]
     public void LentContentOutlivesTheContainer()
     {
         var provider = new Provider();

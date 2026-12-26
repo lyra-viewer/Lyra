@@ -53,6 +53,7 @@ public class VariantPreloadHostTests
 
         public volatile bool OnScreen = true;
         public volatile bool Room = true;
+        public volatile bool HoldPromoted;
         public Action? OnRoomCheck;
         public int Queued;
         public int Promoted;
@@ -76,7 +77,7 @@ public class VariantPreloadHostTests
         public bool Promote(Task start)
         {
             Interlocked.Increment(ref Promoted);
-            return RunIfWaiting(start);
+            return !HoldPromoted && RunIfWaiting(start);
         }
 
         public void RunQueued()
@@ -189,6 +190,48 @@ public class VariantPreloadHostTests
         WaitFor(() => !set.IsWaiting);
         Assert.Equal(1, set.ShownIndex);
         Assert.Equal([1], provider.Decoded);
+    }
+
+    [Fact]
+    public void LeavingTheScreen_KeepsAPreloadThatWasAskedFor()
+    {
+        var provider = new Provider();
+        provider.Release.Reset();
+        var host = new Host();
+        using var set = Container(provider);
+
+        set.AttachPreloadHost(host);
+        set.StartPreloading();
+        host.RunQueued();
+        Assert.True(provider.Started.Wait(Patience, TestContext.Current.CancellationToken));
+        Assert.True(set.Select(1));
+
+        host.OnScreen = false;
+        set.PausePreloading();
+        provider.Release.Set();
+
+        WaitFor(() => !set.IsWaiting);
+        Assert.Equal(1, set.ShownIndex);
+        Assert.Empty(provider.Cancelled);
+    }
+
+    [Fact]
+    public void LeavingTheScreen_BeforeTheAskedForPreloadStarts_DoesNotStrandIt()
+    {
+        var provider = new Provider();
+        var host = new Host { HoldPromoted = true };
+        using var set = Container(provider);
+
+        set.AttachPreloadHost(host);
+        set.StartPreloading();
+        Assert.True(set.Select(1));
+
+        host.OnScreen = false;
+        set.PausePreloading();
+        host.RunQueued();
+
+        WaitFor(() => !set.IsWaiting);
+        Assert.Equal(1, set.ShownIndex);
     }
 
     [Fact]
