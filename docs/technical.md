@@ -28,13 +28,18 @@ how the Photoshop and GPU-texture models work.
     - [File Inspector](#file-inspector)
     - [Safety](#safety)
     - [Not Yet Supported](#not-yet-supported)
+- [Camera Raw](#camera-raw)
+- [3D Model Textures](#3d-model-textures)
+    - [Finding linked textures](#finding-linked-textures)
+    - [What a model can hold](#what-a-model-can-hold)
+    - [Current limits](#current-limits)
 
 ---
 
 ## Technical Details
 
 Lyra is built on .NET 9 with SDL3 for windowing and input, and SkiaSharp for hardware-accelerated rendering via OpenGL or Metal.
-The architecture is designed around fast, non-blocking image loading:
+The architecture is designed around fast, non-blocking image loading (see [Loading Pipeline](loading-pipeline.md)):
 
 - Decoded images are cached and adjacent files are preloaded in the background, so navigation feels instant even in large
   directories. The cache budget is an eighth of installed RAM, clamped between 1.5 and 8 GB.
@@ -47,8 +52,9 @@ The architecture is designed around fast, non-blocking image loading:
   RGBA interface refuses - 10, 12 and 14-bit samples, 32 and 64-bit, IEEE float, one-bit color - are read at their own
   depth instead, so a float TIFF reaches the HDR pipeline scene-referred rather than flattened to eight bits on the way in.
   Each page of a multi-page TIFF is selectable from the sidebar's **PAGES** section.
-- An animated GIF is not played. Its frames are listed in the sidebar's **FRAMES** section with each frame's own
-  rectangle, delay and encoded size.
+- Animated GIF, APNG, WebP, JPEG XL, AVIF and HEIF are not played. Their frames are listed in the sidebar's
+  **FRAMES** section with each frame's delay and, where the format records them, its rectangle and encoded size.
+  `[` and `]` step through a file's frames, pages, sizes or textures.
 - Slow and network storage is handled without stalling: large reads are cancellable, preloads step aside for the image
   being shown, and a TIFF too large to buffer in memory is first copied to a local scratch file in managed, cancellable
   chunks. A load that takes a while shows a progress bar - bytes transferred, then a decode estimate learned from
@@ -62,10 +68,12 @@ hostile (every byte range and surface size is bounds-checked against overflow), 
 needed - so a thumbnail or a perceptual hash never pays to decode a full-resolution mip. It also reads the structure
 of GIF, animated WebP and APNG, whose pixels Skia decodes, and the sample tables of AVIF and HEIF sequences: the GIF
 block layout, the WebP and APNG chunks, each frame's encoded size, palette or encoding, and a check of a GIF frame's
-pixel data that says why a frame Skia rejects is damaged. Because nothing here links a native library, it behaves identically on every platform .NET targets.
+pixel data that says why a frame Skia rejects is damaged. It reads the texture graph of glTF, GLB and FBX models too
+(see [3D Model Textures](#3d-model-textures)). Because nothing here links a native library, it behaves identically on
+every platform .NET targets.
 
-For the remaining formats Lyra integrates lightweight native interop wrappers for EXR, JPEG 2000, JPEG XL, and TIFF
-decoding, delegating format-specific work to focused libraries. The one native exception inside the managed codec layer
+For the remaining formats Lyra integrates lightweight native interop wrappers for EXR, JPEG 2000, JPEG XL, TIFF and
+camera raw decoding, delegating format-specific work to focused libraries. The one native exception inside the managed codec layer
 is **Basis Universal** (ETC1S / UASTC) supercompression carried in KTX2: rather than reimplement its intricate
 transcoder, Lyra wraps Binomial's open-source reference transcoder (Apache-2.0) in a small native wrapper.
 
@@ -130,7 +138,8 @@ This covers every high-dynamic-range source Lyra decodes:
 | Scene-referred raster  | OpenEXR `.exr`, Radiance HDR `.hdr`                                                                            |
 | Floating-point JPEG XL | `.jxl` decoded to float                                                                                        |
 | Floating-point TIFF    | `.tif` `.tiff` with IEEE float samples                                                                         |
-| HDR textures           | BC6H (signed + unsigned), RGBA16F / RGBA32F, R16F / R32F, RGB16F, RG11B10, RGB9E5 - in `.dds`, `.ktx`, `.ktx2` |
+| Camera raw             | The developed image, in linear light - see [Camera Raw](#camera-raw)                                           |
+| HDR textures           | BC6H (signed + unsigned), HDR ASTC, RGBA16F / RGBA32F, RG16F / RG32F, R16F / R32F, RGB16F, RG11B10, RGB9E5 - in `.dds`, `.ktx`, `.ktx2` |
 
 ### Tone mapping
 
@@ -160,18 +169,20 @@ sun in an EXR is rendered as brighter than the page's white.
 
 ### How much of an image stays as light
 
-Half-float costs 8 bytes per pixel against 4 for a tone-mapped 8-bit image, so image size decides how much of it
-can be kept as light:
+Half-float costs 8 bytes per pixel against 4 for an 8-bit image, so image size decides how the light is kept:
 
-| Image size                                                                                                                | Held as                                                                 | Result                                                                                |
-|---------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| Up to 32 MP                                                                                                               | One scene-referred half-float texture                                   | Live controls and EDR at every zoom level                                             |
-| Above that, while it fits a quarter of the decoded-image cache (a 128 MP panorama is 1 GB, which fits from 32 GB of RAM)  | Scene-referred preview **plus** scene-referred tiles                    | Live controls and EDR at every zoom level                                             |
-| Larger                                                                                                                    | Curve baked in at decode; only the display-sized preview stays as light | Controls and EDR apply at fit-to-window; zooming in steps down to the baked rendering |
+| Image size                                                                                                                | Held as                                                                       | Result                                                                                  |
+|---------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| Up to 32 MP                                                                                                               | One scene-referred half-float texture                                         | Live controls and EDR at every zoom level                                               |
+| Above that, while it fits a quarter of the decoded-image cache (a 128 MP panorama is 1 GB, which fits from 32 GB of RAM)  | Scene-referred preview **plus** scene-referred tiles                          | Live controls and EDR at every zoom level                                               |
+| Larger                                                                                                                    | Scene-referred preview **plus** tiles of compressed light, 8 bits per channel | Live controls and EDR at every zoom level; zoomed in, light above 1023× SDR white clips |
 
-When an image is too large to hold as light, the **HDR Decode** section says so in place of the controls rather
-than disappearing. The cache budget is derived from installed RAM, so the middle row's ceiling is higher on a
-larger machine.
+Compressed light stores each channel as `x / (1 + x)` under the sRGB transfer, in 8 bits. The shader inverts it
+before the curve, so exposure and the curve stay live; at exposure 0 it is about as precise as an 8-bit tone-mapped
+image. The cache budget is derived from installed RAM, so the middle row's ceiling is higher on a larger machine.
+
+Only when memory for the light cannot be allocated is the curve baked in at decode. The **HDR Decode** section then
+says so in place of the controls rather than disappearing.
 
 > _Note:_ Thumbnails are always tone-mapped to 8-bit, deliberately - they feed perceptual hashing for the
 > duplicates finder, which wants stable pixels.
@@ -282,13 +293,14 @@ and format mapping - but they all feed one shared set of block decoders.
 | Block-compressed (BCn) | BC1–BC3 (DXT1/3/5), BC4 / BC5 (unorm + snorm), BC7                                           | The mainstream desktop formats      |
 | HDR block              | BC6H (signed + unsigned)                                                                     | Decoded to float, then tone-mapped  |
 | Mobile block           | ETC2 / EAC - RGB, RGB+A1, RGBA8, R11 / RG11 (unorm + snorm)                                  | Typically carried in KTX / KTX2     |
-| Adaptive block (ASTC)  | All LDR footprints - 2D (4×4 … 12×12) and 3D (3×3×3 … 6×6×6)                                 | sRGB + linear; HDR ASTC not decoded |
-| Uncompressed 8-bit     | R8, RG8, RGB8, RGBA8 / BGRA8 (+ sRGB), `snorm`, packed (4/4/4/4, 5/6/5, 5/5/5/1, 10/10/10/2) | `snorm` remapped for display        |
-| Uncompressed float     | R16F / R32F, RGB16F, RGBA16F / RGBA32F, RG11B10, RGB9E5                                      | Decoded to float, then tone-mapped  |
+| Adaptive block (ASTC)  | All footprints - 2D (4×4 … 12×12) and 3D (3×3×3 … 6×6×6), LDR and HDR                       | sRGB + linear; HDR blocks decoded to float, then tone-mapped |
+| Uncompressed 8-bit     | R8, RG8, RGB8 / BGR8, RGBA8 / BGRA8 / RGBX8 / BGRX8 (+ sRGB), A8 (alpha only), LA8, `snorm`, packed (4/4/4/4, 5/6/5, 5/5/5/1, 10/10/10/2) | `snorm` remapped for display; A8 shown as white with its alpha |
+| Uncompressed float     | R16F / R32F, RG16F / RG32F, RGB16F, RGBA16F / RGBA32F, RG11B10, RGB9E5                      | Decoded to float, then tone-mapped  |
 
 The decoders are validated against independent reference decoders - BC1 / BC3 / BC7 against Pillow, BC6H against
 `imagecodecs`, and ASTC against the official **astcenc** reference decoder - across fuzzed inputs covering every
-block mode and partition.
+block mode and partition. HDR ASTC matches astcenc's HDR profile bit for bit, including textures that mix LDR and
+HDR blocks.
 
 ### Containers
 
@@ -334,8 +346,74 @@ of bounds, and an unrecognized format fails with a descriptive message naming th
 ### Not Yet Supported
 
 - **PVRTC** - the PowerVR block formats are not decoded.
-- **HDR ASTC** - LDR ASTC is fully supported; the HDR ASTC profiles are not yet decoded.
 - KTX files that declare zero stored levels (deferred runtime mip generation) are rejected rather than guessed.
+
+---
+
+## Camera Raw
+
+Decoded by **LibRaw** (0.22.2, pinned on every platform). The extensions are listed in the
+[README](../README.md#camera-raw); the generic `.raw` is not claimed.
+
+- **Preview first** - the camera's embedded preview shows at once and the developed image replaces it when ready.
+  The previews stay selectable as variants; if the develop fails, the preview stays.
+- **Linear light** - the develop keeps the camera's white balance and stays scene-referred, so exposure, the curve
+  and EDR work as they do for [HDR](#hdr--edr). Brightness is matched to the camera's preview, and highlights reach
+  about 4× SDR white.
+- **One develop at a time**, the image on screen first.
+- **DNG** - the camera profile's tone curve and gain table map (Apple ProRAW's local tone mapping) are used when
+  present.
+
+---
+
+## 3D Model Textures
+
+glTF (`.gltf`, `.glb`) and FBX (`.fbx`, binary and ASCII, versions 6 and 7) open as the textures they use, not as
+geometry. Only the texture graph is read: glTF's materials, textures and images; FBX's materials, textures, layered
+textures and videos, joined through the connection list. Mesh data is skipped by its stored length and never
+inflated, so a large model opens as quickly as its texture references can be read.
+
+The sidebar's **TEXTURES** section shows the graph as material -> slot -> image. Slot names are spelled out from the
+file, such as `pbrMetallicRoughness.baseColorTexture` -> *Base Color* or `3dsMax|main|base_color_map` -> *Base Color*.
+glTF extensions Lyra does not know still show their textures: any material property named `...Texture` with an `index`
+counts as a slot. An image shared by several slots is decoded once.
+
+Each material with two or more distinct textures gets a **contact sheet**, and a model with two or more textured
+materials gets an **All materials** overview. A model opens on the overview, or on its only material's sheet; a model without sheets
+opens on its first texture that decodes. `[` and `]` step through the textures. Textures are probed from their first
+64 KB, so the list shows each one's size before it is decoded.
+
+### Finding linked textures
+
+Models often name textures by absolute paths from the author's machine, sometimes from another OS. For each linked
+texture, Lyra tries:
+
+1. Every path the model stores, relative ones first, relative to the model's folder.
+2. A file of the same name - taken after either kind of path separator - beside the model, in `<model>.fbm/`, and in
+   `textures/`, an exact match before a case-insensitive one.
+
+The sidebar marks a texture found by the second step, and one that is missing; the stored path is shown for both.
+URLs are not fetched. A model whose textures are all missing still opens, on sheets of failure tiles, and one broken
+reference never hides the rest.
+
+### What a model can hold
+
+| Where           | Formats                                                                                         |
+|-----------------|-------------------------------------------------------------------------------------------------|
+| Embedded        | PNG, JPEG, WebP, BMP, TGA, QOI, Radiance HDR, DDS, KTX / KTX2 - from a GLB's binary chunk, a glTF data URI or buffer, or an FBX's embedded video |
+| Linked file     | Anything Lyra opens on its own, except camera raw and other models                              |
+
+A model with no textures at all - some exporters write the textures beside the model without linking them - opens
+with a note saying so. Models are skipped by the duplicates finder.
+
+### Current limits
+
+Model support is a first version, focused on browsing a model's textures:
+
+- Geometry is not rendered, and there is no 3D preview.
+- Only glTF 2.0 and FBX are read - not OBJ / MTL, USD, Collada or 3DS.
+- Images embedded in a model must be one of the formats in the table above; an embedded TIFF, EXR, PSD, JPEG XL,
+  AVIF / HEIF or JPEG 2000 is listed but not shown yet. Linked files in those formats open normally.
 
 ---
 

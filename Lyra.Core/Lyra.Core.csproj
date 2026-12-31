@@ -46,7 +46,7 @@
 
   <PropertyGroup>
     <NativeDistSubdir Condition="$([MSBuild]::IsOSPlatform('Linux'))">dist-linux</NativeDistSubdir>
-    <NativeDistSubdir Condition="$([MSBuild]::IsOSPlatform('OSX'))">dist-macos</NativeDistSubdir>
+    <NativeDistSubdir Condition="$([MSBuild]::IsOSPlatform('OSX'))">dist-macos-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</NativeDistSubdir>
     <NativeDistSubdir Condition="$([MSBuild]::IsOSPlatform('Windows'))">dist-windows</NativeDistSubdir>
     
     <NativeLibFolder Condition="$([MSBuild]::IsOSPlatform('Linux'))">Linux</NativeLibFolder>

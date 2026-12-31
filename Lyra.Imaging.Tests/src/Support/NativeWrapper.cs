@@ -86,7 +86,7 @@ internal static class NativeWrapper
                 ? ($"{baseName}.dll", "dist-windows")
                 : RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
                     ? ($"{baseName}.so", "dist-linux")
-                    : ($"{baseName}.dylib", "dist-macos");
+                    : ($"{baseName}.dylib", $"dist-macos-{RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()}");
 
         var relative = Path.Combine("release", "native", distDir);
 

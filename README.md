@@ -7,36 +7,36 @@
 ## Contents
 
 - [Overview](#overview)
-    - [What Lyra is and what it isn't](#what-lyra-is-and-what-it-isnt)
-    - [Recommended hardware & known limitations](#recommended-hardware--known-limitations)
+  - [What Lyra is and what it isn't](#what-lyra-is-and-what-it-isnt)
+  - [Recommended hardware & known limitations](#recommended-hardware--known-limitations)
 - [Key Features](#key-features)
 - [Technical Details](#technical-details)
-    - [Technical Documentation](docs/technical.md) - decoding, color, HDR, PSD and texture internals
-    - [Loading Pipeline](docs/loading-pipeline.md) - preloading, promotion, foreground yield, cache budget and eviction
+  - [Technical Documentation](docs/technical.md) - decoding, color, HDR, PSD and texture internals
+  - [Loading Pipeline](docs/loading-pipeline.md) - preloading, promotion, foreground yield, cache budget and eviction
 - [Supported Image Formats](#supported-image-formats)
-    - [Common Raster Formats (Essential)](#common-raster-formats-essential)
-    - [Modern / Web-Friendly Formats](#modern--web-friendly-formats)
-    - [High Dynamic Range Formats](#high-dynamic-range-formats)
-    - [Camera Raw](#camera-raw)
-    - [GPU Formats](#gpu-formats)
-    - [3D Model Textures](#3d-model-textures)
-    - [Document / Vector Formats](#document--vector-formats)
-    - [Minor Formats](#minor-formats)
+  - [Common Raster Formats (Essential)](#common-raster-formats-essential)
+  - [Modern / Web-Friendly Formats](#modern--web-friendly-formats)
+  - [High Dynamic Range Formats](#high-dynamic-range-formats)
+  - [Camera Raw](#camera-raw)
+  - [GPU Formats](#gpu-formats)
+  - [3D Model Textures](#3d-model-textures)
+  - [Document / Vector Formats](#document--vector-formats)
+  - [Minor Formats](#minor-formats)
 - [Keyboard Shortcuts & Controls](#keyboard-shortcuts--controls)
-    - [macOS Specific](#macos-specific)
-    - [Open With / Drag & Drop](#open-with--drag--drop)
+  - [macOS Specific](#macos-specific)
+  - [Open With / Drag & Drop](#open-with--drag--drop)
 - [Dependencies](#dependencies)
 - [Native Libraries & Bundling](#native-libraries--bundling)
 - [Installation](#installation)
-    - [macOS (Homebrew)](#macos-homebrew)
-    - [Windows (Scoop)](#windows-scoop)
-    - [Linux (APT)](#linux-apt)
-    - [Linux (direct .deb)](#linux-direct-deb)
-    - [Linux (Flatpak)](#linux-flatpak)
+  - [macOS (Homebrew)](#macos-homebrew)
+  - [Windows (Scoop)](#windows-scoop)
+  - [Linux (APT)](#linux-apt)
+  - [Linux (direct .deb)](#linux-direct-deb)
+  - [Linux (Flatpak)](#linux-flatpak)
 - [Configuration & Data Files](#configuration--data-files)
-    - [Configuration](#configuration)
-    - [Data](#data)
-    - [Cache](#cache)
+  - [Configuration](#configuration)
+  - [Data](#data)
+  - [Cache](#cache)
 
 ## Overview
 
@@ -80,7 +80,7 @@ cannot be parallelised, so performance over a NAS or remote share will always be
 - Read-only by design - never writes, moves or deletes a file
 - Keyboard-driven, with the full key map on screen at a keystroke
 - Duplicates finder - exact and visually similar, by perceptual hashing
-- Directory tree sidebar 
+- Directory tree sidebar
 
 <!-- Splits the list in two; -->
 
@@ -190,6 +190,16 @@ See [Camera Raw](docs/technical.md#camera-raw) for the details.
 | DDS    | DirectDraw Surface            | `.dds`         | See [DDS & KTX Texture Decoding Model](docs/technical.md#dds--ktx-texture-decoding-model)                |
 | KTX    | Khronos GPU texture container | `.ktx` `.ktx2` | KTX 1.x and KTX 2.0; see [the texture decoding model](docs/technical.md#dds--ktx-texture-decoding-model) |
 
+### 3D Model Textures
+
+Models open as the textures their materials use - geometry is not rendered. Textures are listed in the sidebar's
+**TEXTURES** section by material and slot, with a contact sheet per material.
+
+| Format | Description                    | Extensions     | Notes                                                                                                                                                                       |
+|--------|--------------------------------|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| glTF   | Khronos 3D transmission format | `.gltf` `.glb` | glTF 2.0. Embedded, data-URI and linked images, including the KTX2, WebP and DDS images of texture extensions. See [3D Model Textures](docs/technical.md#3d-model-textures) |
+| FBX    | Autodesk interchange format    | `.fbx`         | Binary and ASCII, versions 6 and 7. Embedded media and linked files; see [3D Model Textures](docs/technical.md#3d-model-textures)                                           |
+
 ### Minor Formats
 
 | Format    | Description                 | Extensions                                            | Notes                                                                                                                                                                                                     |
@@ -199,27 +209,28 @@ See [Camera Raw](docs/technical.md#camera-raw) for the details.
 | JPEG 2000 | Wavelet-based image format  | `.jp2` `.jpg2` `.jph`<br/>`.j2k` `.j2c` `.jpc` `.jhc` | Lyra supports single-image JPEG 2000 files, including High-Throughput JPEG 2000 (`.jph`, `.jhc`). Multi-image, animated, or compound JPEG 2000 formats (JPX, JPM, MJ2, JPIP) are currently not supported. |
 
 ---
+
 ## Keyboard Shortcuts & Controls
 
-| Key                   | Action                                            |
-|-----------------------|---------------------------------------------------|
-| `←` `→`               | Previous / Next image                             |
-| `Home` `End`          | First / Last image                                |
-| `+` `-`               | Zoom in / Zoom out                                |
-| `Mouse Wheel`         | Zoom at cursor position                           |
-| `Middle Mouse Button` | Customizable (see `app-settings.toml`)            |
-| `Right Mouse Button`  | Context menu                                      |
-| `0`                   | Toggle **Fit to Screen** / **Original Size**      |
-| `L`                   | Lock zoom & pan across images                     |
+| Key                   | Action                                               |
+|-----------------------|------------------------------------------------------|
+| `←` `→`               | Previous / Next image                                |
+| `Home` `End`          | First / Last image                                   |
+| `+` `-`               | Zoom in / Zoom out                                   |
+| `Mouse Wheel`         | Zoom at cursor position                              |
+| `Middle Mouse Button` | Customizable (see `app-settings.toml`)               |
+| `Right Mouse Button`  | Context menu                                         |
+| `0`                   | Toggle **Fit to Screen** / **Original Size**         |
+| `L`                   | Lock zoom & pan across images                        |
 | `[` `]`               | Previous / Next variant (page, frame, size, texture) |
-| `S`                   | Toggle sampling mode                              |
-| `F`                   | Toggle fullscreen                                 |
-| `B`                   | Toggle background mode                            |
-| `I`                   | Toggle image information overlay                  |
-| `H`                   | Toggle help overlay                               |
-| `U`                   | Toggle sidebar                                    |
-| `Return`              | Reveal image or directory in native file explorer |
-| `Esc`                 | Cancel an operation, or exit application          |
+| `S`                   | Toggle sampling mode                                 |
+| `F`                   | Toggle fullscreen                                    |
+| `B`                   | Toggle background mode                               |
+| `I`                   | Toggle image information overlay                     |
+| `H`                   | Toggle help overlay                                  |
+| `U`                   | Toggle sidebar                                       |
+| `Return`              | Reveal image or directory in native file explorer    |
+| `Esc`                 | Cancel an operation, or exit application             |
 
 ### macOS Specific
 
@@ -281,7 +292,10 @@ in, are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and ship inside ev
 A handful of formats are decoded through native libraries (libheif, OpenJPEG, libjxl, LibRaw, OpenEXR, libtiff, plus the
 Basis Universal transcoder). How those libraries are delivered depends on the platform:
 
-- **macOS** - expected from the package manager (Homebrew).
+- **macOS** - bundled with the application. Every native library, SDL3 and Skia included, ships inside the app
+  (`Contents/Frameworks`), built at pinned versions for both Apple silicon and Intel, so nothing is taken from Homebrew
+  or the system beyond macOS itself. LibRaw and libheif ship as their own libraries; the wrappers carry the rest
+  statically. Requires macOS 12 or later.
 - **Linux** - resolved as APT dependencies of the `.deb`, with two exceptions shipped inside the package: **libjxl**,
   vendored until JPEG XL support is more widely available across Ubuntu releases, and **LibRaw**, built by Lyra at one
   pinned version, because distributions ship different LibRaw versions that one build cannot load.

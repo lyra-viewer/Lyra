@@ -17,7 +17,7 @@ FileLoader/
 │
 ├── Store/         The in-memory "database": ordered records + a cursor + a duplicates view.
 │   ├── FileRecord.cs            readonly record struct (Path, Name, Directory, Size,
-│   │                            PHash, ContentHash, GroupId); all-but-identity are lazy
+│   │                            PHash, ContentHash, GroupId, Detected); all-but-identity are lazy
 │   └── FileRecordDatabase.cs    main-thread store: Load (bumps Generation), cursor (Move*),
 │                                ApplyScan, GetRange, duplicates-view stash/restore
 │
@@ -154,8 +154,8 @@ this and bump the version so the directory tree/snapshot refresh.
 - **Perceptual sentinel safety.** `PerceptualHash` reserves a top "computed" marker bit, so a
   flat image's all-zero dHash is never mistaken for "not computed"; the marker is constant
   across hashes, so it does not affect `Distance`.
-- **Exact eligibility is universal; perceptual is gated.** Content hashing is format-agnostic
-  (PSD/PSB included). Perceptual hashing is skipped for `[NoPerceptualHash]` formats (PSD/PSB)
+- **Exact eligibility is near-universal; perceptual is gated.** Content hashing is format-agnostic
+  (PSD/PSB included) and skips only `[NoDuplicateScan]` formats (FBX, glTF). Perceptual hashing is skipped for `[NoPerceptualHash]` formats (PSD/PSB)
   and for any format whose decoder lacks `IThumbnailDecoder` (those keep `PHash = 0`).
 - **Nothing is ever deleted or modified on disk** by this subsystem. Duplicates are surfaced as
   data and as a navigable, restorable view.
