@@ -111,6 +111,7 @@ public class MainLayer : IUIEvents, IDisposable
         _menuSection.QuitClicked += () => OnMenu("QUIT", QuitRequested);
         _menuSection.ShowDuplicatesFinderClicked += () => { _debugSection.SetAction("DUPLICATES FINDER"); _duplicatesFinderSection.Show(); _context.Invalidate(); };
         _menuSection.AboutClicked += () => OnMenu("ABOUT", AboutRequested);
+        _menuSection.ViewLockToggleClicked += () => OnMenu("TOGGLE VIEW LOCK", ViewLockToggleRequested);
         _menuSection.InitDisplayModeChanged += mode => OnMenu("INIT DISPLAY MODE", InitDisplayModeChanged, mode);
         _menuSection.BackgroundModeChanged += mode => OnMenu("BACKGROUND", BackgroundModeChanged, mode);
         _menuSection.SamplingModeChanged += mode => OnMenu("SAMPLING", SamplingModeChanged, mode);

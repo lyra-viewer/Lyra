@@ -25,6 +25,7 @@ public sealed class MenuSection : IUISection
     public event Action? QuitClicked;
     public event Action? ShowDuplicatesFinderClicked;
     public event Action? AboutClicked;
+    public event Action? ViewLockToggleClicked;
     public event Action<InitDisplayMode>? InitDisplayModeChanged;
     public event Action<BackgroundMode>? BackgroundModeChanged;
     public event Action<SamplingMode>? SamplingModeChanged;
@@ -34,7 +35,7 @@ public sealed class MenuSection : IUISection
         _initDisplayModeDropdown = Dropdown(
             popupHost, "INIT DISPLAY MODE",
             SettingsManager.UiSettings.InitDisplayMode,
-            mode => InitDisplayModeChanged?.Invoke(mode));
+            OnInitDisplayModePicked);
 
         _backgroundDropdown = Dropdown(
             popupHost, "BACKGROUND",
@@ -61,6 +62,14 @@ public sealed class MenuSection : IUISection
                 _backgroundDropdown,
                 _samplingDropdown,
                 Separator());
+    }
+
+    private void OnInitDisplayModePicked(InitDisplayMode mode)
+    {
+        if (mode == InitDisplayMode.Locked)
+            ViewLockToggleClicked?.Invoke();
+        else
+            InitDisplayModeChanged?.Invoke(mode);
     }
 
     private static HStack Row(params IComponent[] children) =>
